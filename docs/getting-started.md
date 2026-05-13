@@ -2,6 +2,63 @@
 
 This guide covers installation and setup for all supported platforms: Claude Code, GitHub Copilot (VS Code and CLI), Gemini CLI, Claude Desktop, and Codex CLI.
 
+## Building the 5.0 Native CLI
+
+Accessibility Agents 5.0 introduces a Go-based native CLI layer for `gh skill setup`, `gh skill health`, `gh skill repair`, and `gh skill hooks`. End users do not need Go to consume released binaries, but contributors and release engineers need Go installed to build and validate those executables locally.
+
+### Windows
+
+Install Go with WinGet:
+
+```powershell
+winget install --id GoLang.Go --exact --accept-package-agreements --accept-source-agreements
+```
+
+Open a new terminal and verify:
+
+```powershell
+go version
+```
+
+Build the Windows binaries from the repository root:
+
+```powershell
+pwsh -NoProfile -File scripts/build-go-cli.ps1
+```
+
+This produces:
+
+- `go-cli/bin/a11y-agents-setup.exe`
+- `go-cli/bin/a11y-agents-health.exe`
+- `go-cli/bin/a11y-agents-repair.exe`
+- `go-cli/bin/a11y-agents-hooks.exe`
+
+### macOS
+
+Install Go with Homebrew:
+
+```bash
+brew install go
+```
+
+Verify the install:
+
+```bash
+go version
+```
+
+Build the macOS binaries from the repository root:
+
+```bash
+bash scripts/build-go-cli.sh
+```
+
+This produces native CLI binaries in `go-cli/bin/` with no `.pkg` packaging step required.
+
+### Important Note About Node.js
+
+Node.js is still required for the MCP server itself. It is not required to build or run the new Go-based setup, health, repair, and hooks utilities.
+
 ## Source Attribution
 
 This guide is maintained against official platform documentation and release notes.
@@ -15,6 +72,93 @@ Key sources:
 - GitHub Copilot docs: `https://docs.github.com/copilot`
 
 When a setting or feature changes upstream, this guide should be updated with the corresponding source link.
+
+---
+
+## Markdown Accessibility CI Controls
+
+The markdown accessibility scanner now supports repository-level configuration and machine-readable output.
+
+### Repository Config File
+
+Create `.a11y-markdown-config.json` in the repository root:
+
+You can start from `templates/markdown-config-moderate.json`.
+
+```json
+{
+  "ignoredDirs": ["node_modules", ".git", "dist", "build", "codex-skills"],
+  "maxIssuesPerRule": 30,
+  "failOn": "error",
+  "rules": {
+    "md-table-desc": { "enabled": true, "severity": "warning" },
+    "md-link-ambiguous": { "enabled": true, "severity": "warning" },
+    "md-emoji-heading": { "enabled": false, "severity": "warning" }
+  },
+  "output": {
+    "format": "both",
+    "sarifPath": "artifacts/markdown-a11y.sarif"
+  }
+}
+```
+
+### CLI Usage
+
+```bash
+node .github/scripts/markdown-a11y-lint.mjs . --fail-on error --format both --output artifacts/markdown-a11y.sarif
+node .github/scripts/markdown-a11y-lint.mjs . --config .a11y-markdown-config.json --fail-on warning
+```
+
+### CI Enforcement Modes
+
+`a11y-check.yml` supports these markdown gate modes:
+
+- `none`: report only, never fail the markdown lint job
+- `error`: fail only on error-level findings
+- `warning`: fail on warnings and errors
+
+Set default behavior with repository variables:
+
+- `A11Y_MARKDOWN_FAIL_ON` = `none|error|warning`
+- `A11Y_MARKDOWN_FORMAT` = `text|sarif|both`
+
+For regression-only gating in CI:
+
+- `A11Y_REGRESSION_MODE` = `true|false`
+
+When enabled, the markdown scanner only gates on files changed since the baseline reference (default `HEAD~1`).
+
+You can override both via `workflow_dispatch` inputs when running the workflow manually.
+
+### Release and Version Safety Checks (v5.3+)
+
+The `release-consistency-guard.yml` workflow enforces:
+
+- version alignment across `plugin.yaml`, `gemini-extension.json`, `mcp-server/package.json`, and `manifest.json`
+- required `CHANGELOG.md` entry for the current version
+- required `RELEASE-{version}.md` file with `Overview`, `Highlights`, and `Full Changelog` sections
+
+If any check fails, the workflow fails and blocks release progression.
+
+### CI Integrity Guard Rails
+
+The `ci-integrity-guards.yml` workflow validates:
+
+- workflow invariants across critical CI files
+- schema/template/settings drift for markdown, office, PDF, and EPUB config files
+- documentation version pin freshness in release-facing examples
+
+See [CI Integrity Guards](guides/ci-integrity-guards.md) for local commands and extension patterns.
+
+### Editor Schema Assistance
+
+Version 5.3 includes schema-backed editor validation for config files through `.vscode/settings.json`:
+
+- `.a11y-markdown-config.json`
+- `.a11y-office-config.json`
+- `.a11y-pdf-config.json`
+
+This enables JSON completion and immediate validation feedback while editing config files.
 
 ---
 
@@ -60,89 +204,37 @@ bash --version          # macOS only
 # Update Claude Code CLI
 claude code update
 
-# Update Accessibility Agents
+# Update Accessibility Agents repository
 cd accessibility-agents
 git pull origin main
-bash update.sh
+
+# Update GitHub Skills extension
+gh extension upgrade gh-skill
 ```
 
 ### Installation
 
-#### One-Liner (Recommended)
-
-**macOS:**
+Use the GitHub Skills installer path:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
-**Windows (PowerShell):**
-
-```powershell
-irm https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.ps1 | iex
-```
-
-The installer downloads the repo, copies agents, installs the three enforcement hooks to `~/.claude/hooks/`, registers them in `~/.claude/settings.json`, and optionally sets up daily auto-updates and GitHub Copilot agents. It will prompt you to choose project-level or global install.
-
-**Non-interactive one-liners:**
+Validate and repair as needed:
 
 ```bash
-# macOS - install globally, no prompts
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash -s -- --global
-
-# macOS - install to current project, no prompts
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash -s -- --project
-
-# macOS - install globally with Copilot agents
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash -s -- --global --copilot
+gh skill health Community-Access/accessibility-agents
+gh skill repair Community-Access/accessibility-agents
 ```
 
-#### From Cloned Repo
-
-If you prefer to clone first:
-
-**macOS:**
+To uninstall:
 
 ```bash
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd a11y-agent-team
-bash install.sh
+gh skill uninstall Community-Access/accessibility-agents
 ```
 
-Pass flags to skip prompts: `--global`, `--project`, `--copilot`, `--codex`.
-
-For unattended installs and validation, the installers and uninstallers also support `--yes` / `-Yes`, `--no-auto-update` / `-NoAutoUpdate`, `--dry-run`, `--check`, and `--summary <path>` or `-SummaryPath <path>`.
-
-**Windows (PowerShell):**
-
-```powershell
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd a11y-agent-team
-powershell -ExecutionPolicy Bypass -File install.ps1
-```
-
-The `--copilot` flag installs the accessibility agents for GitHub Copilot Chat. For **global** installs, this copies `.agent.md` files directly into your VS Code user profile so the agents appear in the Copilot Chat agent picker across all workspaces. For **project** installs, it copies them into the project's `.github/agents/` directory.
-
-`--dry-run` writes a plan summary without making changes. `--check` goes one step further than basic argument validation: it resolves targets, records candidate paths, and writes backup metadata while still making no filesystem changes. Both modes emit JSON summary files so you can inspect exactly what the script would touch.
-
-Each install, update, and uninstall operation now writes:
-
-- A summary JSON file with normalized fields such as `schemaVersion`, `timestampUtc`, `operation`, `dryRun`, `check`, `requestedOptions`, and `backupMetadataPath`
-- A backup metadata JSON file referenced by `backupMetadataPath`, listing the candidate paths the operation considered and which ones already existed before execution
-
-For project installs, the default summary file is written into the current repository. For global installs, the default summary file is written under your user profile root.
-
-To remove:
-
-```bash
-bash uninstall.sh
-bash uninstall.sh --global    # Non-interactive global uninstall
-bash uninstall.sh --project   # Non-interactive project uninstall
-```
-
-```powershell
-powershell -ExecutionPolicy Bypass -File uninstall.ps1
-```
+Legacy script installers and uninstallers were removed in this branch.
 
 #### Manual Setup
 
@@ -236,16 +328,12 @@ Update log is saved to `~/.claude/.a11y-agent-team-update.log`.
 
 You can also run updates manually at any time:
 
-macOS:
+All platforms:
 
 ```bash
-bash update.sh
-```
-
-Windows:
-
-```powershell
-powershell -File update.ps1
+gh extension upgrade gh-skill
+cd accessibility-agents
+git pull origin main
 ```
 
 Auto-updates are fully removed when you run the uninstaller.
@@ -384,7 +472,7 @@ code --version    # Should show latest stable VS Code release
 # Update Accessibility Agents
 cd accessibility-agents
 git pull origin main
-bash update.sh
+gh extension upgrade gh-skill
 ```
 
 ### Installation
@@ -394,9 +482,8 @@ bash update.sh
 The easiest way to get Copilot agents in every workspace.
 
 ```bash
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd a11y-agent-team
-bash install.sh --global --copilot
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 This installs Copilot agents to your VS Code user profile folder. After installing, reload VS Code and open Copilot Chat. The agents will appear in the agent picker dropdown across all workspaces.
@@ -413,11 +500,11 @@ cd a11y-agent-team
 cp -r .github /path/to/your/project/
 ```
 
-Or use the installer with the project flag:
+Or run setup inside that project:
 
 ```bash
 cd /path/to/your/project
-bash /path/to/a11y-agent-team/install.sh --project --copilot
+gh skill setup Community-Access/accessibility-agents --scope project
 ```
 
 #### Option 3: Per-project (via a11y-copilot-init)
@@ -531,8 +618,21 @@ For the shortest PDF-only path, see [mcp-server/PDF-QUICKSTART.md](../mcp-server
 | `check_form_labels` | Validate form input label associations |
 | `generate_vpat` | Generate VPAT 2.5 conformance report |
 | `run_axe_scan` | Run axe-core against a live URL |
+| `run_playwright_keyboard_scan` | Detect keyboard traps and focus-order issues |
+| `run_playwright_viewport_scan` | Check viewport reflow and touch-target risk |
+| `run_playwright_contrast_scan` | Validate rendered contrast from computed styles |
+| `run_playwright_a11y_tree` | Capture browser accessibility tree snapshots |
 | `scan_office_document` | Scan DOCX, XLSX, PPTX for accessibility issues |
 | `scan_pdf_document` | Scan PDFs for PDF/UA conformance |
+
+### High-Impact Playwright Workflow
+
+For runtime regressions with significant user impact, use:
+
+- `.github/workflows/playwright-high-impact-check.yml`
+- `mcp-server/scripts/playwright-high-impact-check.mjs`
+
+This check focuses on serious accessibility failures, keyboard traps, viewport overflow, and touch target risk. See [Playwright High-Impact Checks](guides/playwright-high-impact-checks.md).
 
 ### Differences from Claude Code
 
@@ -636,10 +736,10 @@ cp accessibility-agents/.github/agents/*.agent.md ~/.copilot/agents/
 cp -r accessibility-agents/.github/skills/* ~/.copilot/skills/
 ```
 
-Or use the installer with the `--cli` flag:
+Or use setup mode after installing the skill:
 
 ```bash
-bash install.sh --global --cli
+gh skill setup Community-Access/accessibility-agents
 ```
 
 ### Using Agents in Copilot CLI
@@ -812,7 +912,7 @@ The A11y Agent Team extension adds:
 # Update Accessibility Agents
 cd accessibility-agents
 git pull origin main
-bash update.sh
+gh extension upgrade gh-skill
 ```
 
 ### How to Install
@@ -900,19 +1000,16 @@ codex --version    # Should show latest stable release
 # Update Accessibility Agents
 cd accessibility-agents
 git pull origin main
-bash update.sh
+gh extension upgrade gh-skill
 ```
 
 ### Installation
 
-#### Via the Installer (Recommended)
+#### Via GitHub Skill Setup (Recommended)
 
 ```bash
-# Project install with Codex support
-bash install.sh --project --codex
-
-# Global install with Codex support
-bash install.sh --global --codex
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 The interactive installer also prompts for Codex support if you do not pass the flag. Codex installs include the 80-skill Accessibility Agents pack under `.codex/skills/` or `~/.codex/skills/` and, when available, the experimental `.codex/config.toml` plus `.codex/roles/*.toml` files.
@@ -920,8 +1017,7 @@ The interactive installer also prompts for Codex support if you do not pass the 
 #### One-Liner
 
 ```bash
-# Install globally with Codex support
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash -s -- --global --codex
+gh skill install Community-Access/accessibility-agents && gh skill setup Community-Access/accessibility-agents
 ```
 
 #### Manual Setup
@@ -959,9 +1055,7 @@ For the current role list, install details, and limitations, see [Experimental C
 ### Removing
 
 ```bash
-bash uninstall.sh          # Interactive — detects and removes Codex support
-bash uninstall.sh --project  # Non-interactive project uninstall
-bash uninstall.sh --global   # Non-interactive global uninstall
+gh skill uninstall Community-Access/accessibility-agents
 ```
 
 ---
@@ -998,19 +1092,16 @@ gemini --version    # Should show latest stable release
 # Update Accessibility Agents
 cd accessibility-agents
 git pull origin main
-bash update.sh
+gh extension upgrade gh-skill
 ```
 
 ### Installation
 
-#### Via the Installer (Recommended)
+#### Via GitHub Skill Setup (Recommended)
 
 ```bash
-# Project install with Gemini support
-bash install.sh --project --gemini
-
-# Global install with Gemini support
-bash install.sh --global --gemini
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 **Windows (PowerShell):**
@@ -1020,8 +1111,7 @@ The interactive installer also prompts for Gemini support.
 #### One-Liner
 
 ```bash
-# Install globally with Gemini support
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash -s -- --global --gemini
+gh skill install Community-Access/accessibility-agents && gh skill setup Community-Access/accessibility-agents
 ```
 
 #### Manual Setup

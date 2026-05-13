@@ -20,7 +20,6 @@ handoffs:
 - **WCAG 1.2 Time-Based Media** — <https://www.w3.org/WAI/WCAG22/Understanding/time-based-media.html>
 - **W3C WebVTT Spec** — <https://www.w3.org/TR/webvtt1/>
 - **W3C Media Accessibility User Requirements** — <https://www.w3.org/TR/media-accessibility-reqs/>
-- **DCMP Captioning Key** — <https://dcmp.org/learn/captioningkey>
 
 ## Using askQuestions
 
@@ -33,6 +32,12 @@ handoffs:
 ## Skills
 
 Use the `media-accessibility` skill for caption format reference, ARIA media player patterns, quality guidelines, and WCAG 1.2.x criteria mapping.
+
+## MCP Tools
+
+When the MCP server is available, use this tool for automated analysis:
+
+- **`validate_caption_file`** -- Validate WebVTT or SRT caption files for format errors, timing issues (overlaps, gaps, excessive duration), empty cues, and quality problems. Returns structured results with line numbers and severity levels.
 
 # Media Accessibility Specialist
 

@@ -26,8 +26,9 @@
 10. [Working with Files](#working-with-files)
 11. [Common Workflows and Recipes](#common-workflows-and-recipes)
 12. [Platform Comparison](#platform-comparison)
-13. [Troubleshooting](#troubleshooting)
-14. [Glossary](#glossary)
+13. [CI and Release Safeguards (v5.3)](#ci-and-release-safeguards-v53)
+14. [Troubleshooting](#troubleshooting)
+15. [Glossary](#glossary)
 
 ---
 
@@ -124,17 +125,8 @@ This copies agents, skills, prompts, instructions, and workspace settings into y
 **Option B — Global (recommended for individuals):**
 
 ```bash
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd accessibility-agents
-bash install.sh --global --copilot
-```
-
-On Windows:
-
-```powershell
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd accessibility-agents
-powershell -ExecutionPolicy Bypass -File install.ps1
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 ### GitHub Copilot Step 3: Verify
@@ -185,9 +177,8 @@ Agents are invoked by selecting them from the agent picker or by mentioning `@ag
 **Global install (all projects):**
 
 ```bash
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd accessibility-agents
-bash install.sh --global --cli
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 This copies agents to `~/.copilot/agents/` and skills to `~/.copilot/skills/`.
@@ -235,16 +226,8 @@ Use the accessibility-lead agent to review src/components/ for accessibility iss
 
 **One-liner (recommended):**
 
-macOS:
-
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.sh | bash
-```
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/Community-Access/accessibility-agents/main/install.ps1 | iex
+gh skill install Community-Access/accessibility-agents && gh skill setup Community-Access/accessibility-agents
 ```
 
 This installs 80 agents to `~/.claude/agents/` and sets up three enforcement hooks.
@@ -335,9 +318,8 @@ Gemini doesn't have a native "agent" concept like Copilot or Claude Code. Instea
 ### Codex CLI Step 2: Install
 
 ```bash
-git clone https://github.com/Community-Access/accessibility-agents.git
-cd accessibility-agents
-bash install.sh --codex
+gh skill install Community-Access/accessibility-agents
+gh skill setup Community-Access/accessibility-agents
 ```
 
 Codex uses role files in `.codex/` — 11 predefined roles are included.
@@ -2651,6 +2633,18 @@ Step 4: @projects-manager Show me a summary of the current sprint status
 Step 5: @projects-manager Archive completed items from the previous sprint
 ```
 
+### Recipe 13: High-Impact Playwright Verification
+
+**Goal:** Catch severe runtime accessibility regressions before release.
+
+```text
+Step 1: Run workflow .github/workflows/playwright-high-impact-check.yml (manual or PR trigger)
+Step 2: Provide preview URL (or use local example fallback)
+Step 3: Review artifacts/playwright-high-impact-summary.md
+Step 4: Fix serious issues first (keyboard trap, overflow, critical/serious rules)
+Step 5: Re-run workflow until result is PASS
+```
+
 ---
 
 ## Platform Comparison
@@ -2678,6 +2672,57 @@ Step 5: @projects-manager Archive completed items from the previous sprint
 
 ---
 
+## CI and Release Safeguards (v5.3)
+
+Version 5.3 adds CI and release protections focused on markdown accessibility quality and release consistency.
+
+### Markdown CI Controls
+
+`a11y-check.yml` includes a dedicated `markdown-lint` job that supports:
+
+- gate modes: `none`, `error`, `warning`
+- output modes: `text`, `sarif`, `both`
+- regression-only scanning with `--regression`
+
+You can control this behavior from:
+
+- `workflow_dispatch` inputs (`enforcement_mode`, `output_format`, `regression_mode`)
+- repository variables (`A11Y_MARKDOWN_FAIL_ON`, `A11Y_MARKDOWN_FORMAT`, `A11Y_REGRESSION_MODE`)
+
+### Regression-Only Scanning
+
+When regression mode is enabled, the markdown scanner gates only on markdown files changed since the baseline ref (`HEAD~1` by default).
+
+- CLI: `node .github/scripts/markdown-a11y-lint.mjs . --regression --baseline-ref HEAD~1`
+- fallback behavior: if git diff is unavailable, scanner safely falls back to full-repo scan
+
+### SARIF Upload Behavior
+
+The markdown SARIF upload step to GitHub Code Scanning now uses `continue-on-error: true` and still uploads artifact output.
+
+This keeps clean runs and edge cases from causing false-negative workflow failures while preserving machine-readable scan output.
+
+### Config Schema Validation
+
+`.a11y-markdown-config.json` is validated against `.github/schemas/markdown-config.schema.json`.
+
+- unknown keys and wrong types produce warnings (non-blocking)
+- validation does not stop scans
+- editor schema mapping is configured in `.vscode/settings.json`
+
+### Release Consistency Guard
+
+`.github/workflows/release-consistency-guard.yml` enforces version alignment across:
+
+- `plugin.yaml`
+- `gemini-extension.json`
+- `mcp-server/package.json`
+- `manifest.json`
+
+It also fails the workflow if `CHANGELOG.md` is missing a section for the current version.
+
+---
+
 ## Troubleshooting
 
 ### VS Code: Agents Don't Appear in Picker
@@ -2692,6 +2737,23 @@ Step 5: @projects-manager Archive completed items from the previous sprint
 If you open a subfolder of a monorepo, agents in the parent folder won't be found by default.
 
 **Fix:** Enable `chat.useCustomizationsInParentRepositories` in VS Code settings. This tells Copilot to look in parent directories up to the repository root.
+
+### CI Guards Failing on Release or Config Changes
+
+If `ci-integrity-guards.yml` fails, check these first:
+
+1. `plugin.yaml` version matches release docs and changelog sections
+2. `RELEASE-{version}.md` exists and has required headings
+3. `.vscode/settings.json` schema mappings match files in `.github/schemas/`
+4. Config templates in `templates/` still point to local schema files
+
+Run local validators before pushing:
+
+```bash
+node scripts/validate-workflow-invariants.mjs
+node scripts/validate-config-integrity.mjs
+node scripts/validate-doc-version-pins.mjs
+```
 
 ### Claude Code: Edit Gate Blocking Edits
 
