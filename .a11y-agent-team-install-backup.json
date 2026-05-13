@@ -1,0 +1,18 @@
+﻿{
+    "summaryPath":  "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.a11y-agent-team-install-summary.json",
+    "check":  false,
+    "candidatePaths":  [
+                           "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.claude",
+                           "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.claude\\.a11y-agent-manifest",
+                           "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.claude\\.a11y-agent-team-version"
+                       ],
+    "schemaVersion":  "1.0",
+    "timestampUtc":  "2026-04-28T09:10:53Z",
+    "existingPaths":  [
+                          "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.claude",
+                          "C:\\Users\\SaicharanMuthyapwar\\Accessibility_agent\\accessibility-agents\\.claude\\.a11y-agent-manifest"
+                      ],
+    "dryRun":  false,
+    "operation":  "install",
+    "note":  "Metadata only. This file records touched paths for rollback planning; it is not a full file-content backup."
+}
